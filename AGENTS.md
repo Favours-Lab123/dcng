@@ -28,3 +28,11 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project rules (DC NG)
+
+- Business rules and pure helpers live in `src/lib/dcng.ts`; backend reads/writes live in `src/lib/dcng-data.ts`. Why: one tested place for pricing/availability rules, and UI never talks to the backend directly.
+- A tenant unlock is recorded only through the `unlock_property` database function. Why: it re-checks Verified + Available server-side, so a stale screen can never pay for an unavailable house.
+- The three demo roles are routes (`/`, `/landlord`, `/admin`) sharing one properties query; mutations invalidate it. Why: changes in one role show in the others without a refresh.
+- Design tokens (spec colours, type scale utilities `text-rent`/`text-heading`/`text-title`/`text-meta`, `surface`, `field`) are defined in `src/styles.css`; components use tokens only. Why: the design spec is the single visual source.
+- Private uploads (ownership documents, tenant IDs) go to the `verification-docs` bucket, which has no read policy. Why: verification documents must never be publicly readable.

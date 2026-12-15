@@ -1,0 +1,1 @@
+CREATE POLICY "Demo: anyone can view property photos" ON storage.objects FOR SELECT TO anon, authenticated USING (bucket_id = 'property-photos');
