@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import type { OwnerContact } from "@/lib/dcng-data";
+import { toast } from "sonner";
 
 const KEY = "dcng-unlocked-contacts";
 
@@ -14,9 +15,16 @@ export function useUnlocked() {
   useEffect(() => {
     try {
       const raw = window.localStorage.getItem(KEY);
-      if (raw) setContacts(JSON.parse(raw) as Record<string, OwnerContact>);
-    } catch {
-      // ignore unreadable storage
+      if (raw) {
+        const parsed: unknown = JSON.parse(raw);
+        if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+          throw new Error("Saved unlocked contacts are invalid.");
+        }
+        setContacts(parsed as Record<string, OwnerContact>);
+      }
+    } catch (error) {
+      console.error("Could not read saved unlocked contacts.", error);
+      toast.error("Saved owner contacts could not be loaded from this device.");
     }
     setReady(true);
   }, []);
@@ -26,8 +34,9 @@ export function useUnlocked() {
       const next = { ...prev, [id]: contact };
       try {
         window.localStorage.setItem(KEY, JSON.stringify(next));
-      } catch {
-        // ignore
+      } catch (error) {
+        console.error("Could not save unlocked contact.", error);
+        toast.error("The owner is unlocked, but this device could not save the contact.");
       }
       return next;
     });

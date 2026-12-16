@@ -1,42 +1,51 @@
 import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
-import type { AvailabilityStatus } from "./dcng";
-import type { NewPropertyInput } from "./dcng.functions";
+import {
+  AREAS,
+  AVAILABILITY_STATUSES,
+  OWNERSHIP_DOC_TYPES,
+  PROPERTY_TYPES,
+  REPORT_REASONS,
+  TENANT_ID_TYPES,
+  TENANT_UNLOCK_FEE_NGN,
+  type AvailabilityStatus,
+  type LandlordProperty,
+  type Property,
+  type PublicProperty,
+  type Report,
+} from "./dcng";
 
-const PROPS_KEY = "dcng_v1_properties";
-const REPORTS_KEY = "dcng_v1_reports";
+export type StoredProperty = Property;
+export type StoredReport = Report;
 
-export interface StoredProperty {
-  id: string;
-  title: string;
-  area: "State Housing" | "Parliamentary Extension" | "CICC" | "Marian Road";
-  property_type: "Self-Contained" | "1-Bedroom Flat" | "2-Bedroom Flat" | "3-Bedroom Flat";
-  annual_rent_ngn: number;
-  condition: string;
-  security_features: string;
-  description: string;
-  image_url: string;
-  landlord_name: string;
-  landlord_phone: string;
-  landlord_nin: string;
-  ownership_doc_type: string;
-  ownership_doc_file: string | null;
-  founding_50_waiver: boolean;
-  verification_status: "Verified" | "Pending" | "Rejected";
-  availability_status: AvailabilityStatus;
-  last_confirmed_at: string;
-  unlock_count: number;
-  created_at: string;
-}
-
-export interface StoredReport {
+interface AvailabilityLog {
   id: string;
   property_id: string;
-  property_title: string;
-  reason: string;
-  details: string;
-  status: "Open" | "Resolved";
-  created_at: string;
+  landlord_name: string;
+  response: "YES" | "NO";
+  responded_at: string;
 }
+
+interface UnlockTransaction {
+  id: string;
+  property_id: string;
+  tenant_name: string;
+  tenant_id_type: (typeof TENANT_ID_TYPES)[number];
+  amount_ngn: number;
+  payment_status: "Paid";
+  payment_reference: string;
+  unlocked_at: string;
+}
+
+interface AppState {
+  properties: StoredProperty[];
+  reports: StoredReport[];
+  availability_logs: AvailabilityLog[];
+  unlock_transactions: UnlockTransaction[];
+}
+
+const STATE_KEY = "dcng_v2_state";
+const LEGACY_PROPERTIES_KEY = "dcng_v1_properties";
+const LEGACY_REPORTS_KEY = "dcng_v1_reports";
 
 const now = new Date();
 const minsAgo = (m: number) => new Date(now.getTime() - m * 60_000).toISOString();
@@ -176,56 +185,120 @@ const SEED_PROPERTIES: StoredProperty[] = [
   },
 ];
 
-function readProperties(): StoredProperty[] {
-  if (typeof window === "undefined") return SEED_PROPERTIES;
+const EMPTY_STATE: AppState = {
+  properties: SEED_PROPERTIES,
+  reports: [],
+  availability_logs: [],
+  unlock_transactions: [],
+};
+
+function parseArray<T>(raw: string | null, label: string): T[] | undefined {
+  if (raw === null) return undefined;
+  let value: unknown;
   try {
-    const raw = window.localStorage.getItem(PROPS_KEY);
-    if (!raw) {
-      window.localStorage.setItem(PROPS_KEY, JSON.stringify(SEED_PROPERTIES));
-      return SEED_PROPERTIES;
+    value = JSON.parse(raw);
+  } catch (error) {
+    throw new Error(`Saved ${label} data is invalid. Clear this site's local storage to reset it.`, {
+      cause: error,
+    });
+  }
+  if (!Array.isArray(value)) {
+    throw new Error(`Saved ${label} data is invalid. Clear this site's local storage to reset it.`);
+  }
+  return value as T[];
+}
+
+function writeState(state: AppState) {
+  if (typeof window === "undefined") {
+    throw new Error("DC NG data can only be saved in a browser.");
+  }
+  window.localStorage.setItem(STATE_KEY, JSON.stringify(state));
+}
+
+function readState(): AppState {
+  if (typeof window === "undefined") return EMPTY_STATE;
+
+  const raw = window.localStorage.getItem(STATE_KEY);
+  if (raw !== null) {
+    let value: unknown;
+    try {
+      value = JSON.parse(raw);
+    } catch (error) {
+      throw new Error("Saved DC NG data is invalid. Clear this site's local storage to reset it.", {
+        cause: error,
+      });
     }
-    return JSON.parse(raw) as StoredProperty[];
-  } catch {
-    return SEED_PROPERTIES;
+    if (
+      typeof value !== "object" ||
+      value === null ||
+      !Array.isArray((value as AppState).properties) ||
+      !Array.isArray((value as AppState).reports) ||
+      !Array.isArray((value as AppState).availability_logs) ||
+      !Array.isArray((value as AppState).unlock_transactions)
+    ) {
+      throw new Error("Saved DC NG data is invalid. Clear this site's local storage to reset it.");
+    }
+    return value as AppState;
   }
+
+  const properties =
+    parseArray<StoredProperty>(window.localStorage.getItem(LEGACY_PROPERTIES_KEY), "property") ??
+    SEED_PROPERTIES;
+  const reports =
+    parseArray<StoredReport>(window.localStorage.getItem(LEGACY_REPORTS_KEY), "report") ?? [];
+  const migrated: AppState = {
+    properties,
+    reports,
+    availability_logs: [],
+    unlock_transactions: [],
+  };
+  writeState(migrated);
+  return migrated;
 }
 
-function writeProperties(items: StoredProperty[]) {
-  if (typeof window === "undefined") return;
-  window.localStorage.setItem(PROPS_KEY, JSON.stringify(items));
-}
-
-function readReports(): StoredReport[] {
-  if (typeof window === "undefined") return [];
-  try {
-    const raw = window.localStorage.getItem(REPORTS_KEY);
-    return raw ? (JSON.parse(raw) as StoredReport[]) : [];
-  } catch {
-    return [];
-  }
-}
-
-function writeReports(items: StoredReport[]) {
-  if (typeof window === "undefined") return;
-  window.localStorage.setItem(REPORTS_KEY, JSON.stringify(items));
+function updateState(update: (state: AppState) => AppState): AppState {
+  const next = update(readState());
+  writeState(next);
+  return next;
 }
 
 export const publicPropertiesQuery = queryOptions({
   queryKey: ["properties", "public"],
-  queryFn: async () => readProperties().filter((p) => p.verification_status === "Verified"),
+  queryFn: async (): Promise<PublicProperty[]> =>
+    readState().properties
+      .filter((p) => p.verification_status === "Verified")
+      .map(
+        ({
+          landlord_name: _landlordName,
+          landlord_phone: _landlordPhone,
+          landlord_nin: _landlordNin,
+          ownership_doc_file: _ownershipDocFile,
+          founding_50_waiver: _founding50Waiver,
+          ...property
+        }) => property,
+      ),
 });
 
 export const landlordPropertiesQuery = queryOptions({
   queryKey: ["properties", "landlord"],
-  queryFn: async () => readProperties(),
+  queryFn: async (): Promise<LandlordProperty[]> =>
+    readState().properties.map(
+      ({
+        landlord_phone: _landlordPhone,
+        landlord_nin: _landlordNin,
+        ownership_doc_file: _ownershipDocFile,
+        founding_50_waiver: _founding50Waiver,
+        ...property
+      }) => property,
+    ),
 });
 
 export const adminQuery = queryOptions({
   queryKey: ["properties", "admin"],
-  queryFn: async () => ({
-    properties: readProperties(),
-    reports: readReports(),
-  }),
+  queryFn: async () => {
+    const state = readState();
+    return { properties: state.properties, reports: state.reports };
+  },
 });
 
 function useInvalidate() {
@@ -237,17 +310,40 @@ export function useSetAvailability() {
   const invalidate = useInvalidate();
   return useMutation({
     mutationFn: async (input: { id: string; status: AvailabilityStatus; prompt?: "YES" | "NO" }) => {
+      if (!AVAILABILITY_STATUSES.includes(input.status)) {
+        throw new Error("Choose a valid availability status.");
+      }
+      const state = readState();
+      const property = state.properties.find((p) => p.id === input.id);
+      if (!property) throw new Error("Listing not found.");
+      const respondedAt = new Date().toISOString();
       const status: AvailabilityStatus = input.prompt
         ? input.prompt === "YES"
           ? "Available"
           : "Taken"
         : input.status;
-      const items = readProperties().map((p) =>
-        p.id === input.id
-          ? { ...p, availability_status: status, last_confirmed_at: new Date().toISOString() }
-          : p,
-      );
-      writeProperties(items);
+      updateState((current) => ({
+        ...current,
+        properties: current.properties.map((p) =>
+          p.id === input.id
+            ? { ...p, availability_status: status, last_confirmed_at: respondedAt }
+            : p,
+        ),
+        ...(input.prompt
+          ? {
+              availability_logs: [
+                {
+                  id: crypto.randomUUID(),
+                  property_id: property.id,
+                  landlord_name: property.landlord_name,
+                  response: input.prompt,
+                  responded_at: respondedAt,
+                },
+                ...current.availability_logs,
+              ],
+            }
+          : {}),
+      }));
       return { ok: true };
     },
     onSettled: invalidate,
@@ -258,22 +354,47 @@ export function useSetVerification() {
   const invalidate = useInvalidate();
   return useMutation({
     mutationFn: async (input: { id: string; status: "Verified" | "Rejected" }) => {
-      const items = readProperties().map((p) =>
-        p.id === input.id ? { ...p, verification_status: input.status } : p,
-      );
-      writeProperties(items);
+      const state = readState();
+      const property = state.properties.find((p) => p.id === input.id);
+      if (!property || property.verification_status !== "Pending") {
+        throw new Error("This listing is no longer waiting for review.");
+      }
+      updateState((current) => ({
+        ...current,
+        properties: current.properties.map((p) =>
+          p.id === input.id ? { ...p, verification_status: input.status } : p,
+        ),
+      }));
       return { ok: true };
     },
     onSettled: invalidate,
   });
 }
 
+export interface NewPropertyInput {
+  title: string;
+  area: (typeof AREAS)[number];
+  property_type: (typeof PROPERTY_TYPES)[number];
+  annual_rent_ngn: number;
+  condition: string;
+  security_features: string;
+  description: string;
+  image_url?: string;
+  photo_data_url?: string;
+  landlord_name: string;
+  landlord_phone: string;
+  landlord_nin: string;
+  ownership_doc_type: (typeof OWNERSHIP_DOC_TYPES)[number];
+  doc_data_url?: string;
+  founding_50_waiver: boolean;
+}
+
 export function useCreateProperty() {
   const invalidate = useInvalidate();
   return useMutation({
     mutationFn: async (input: NewPropertyInput) => {
-      const items = readProperties();
-      const newProp: StoredProperty = {
+      const now = new Date().toISOString();
+      const newProperty: StoredProperty = {
         id: crypto.randomUUID(),
         title: input.title,
         area: input.area,
@@ -283,21 +404,22 @@ export function useCreateProperty() {
         security_features: input.security_features,
         description: input.description,
         image_url:
+          input.photo_data_url ||
           input.image_url ||
           "https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?w=900&auto=format&fit=crop",
         landlord_name: input.landlord_name,
         landlord_phone: input.landlord_phone,
         landlord_nin: input.landlord_nin,
         ownership_doc_type: input.ownership_doc_type,
-        ownership_doc_file: input.doc_path ?? null,
+        ownership_doc_file: input.doc_data_url ?? null,
         founding_50_waiver: input.founding_50_waiver,
         verification_status: "Pending",
         availability_status: "Available",
-        last_confirmed_at: new Date().toISOString(),
+        last_confirmed_at: now,
         unlock_count: 0,
-        created_at: new Date().toISOString(),
+        created_at: now,
       };
-      writeProperties([...items, newProp]);
+      updateState((state) => ({ ...state, properties: [...state.properties, newProperty] }));
       return { ok: true };
     },
     onSettled: invalidate,
@@ -309,21 +431,24 @@ export function useCreateReport() {
   return useMutation({
     mutationFn: async (input: {
       property_id: string;
-      reason: (typeof import("./dcng").REPORT_REASONS)[number];
+      reason: (typeof REPORT_REASONS)[number];
       details: string;
     }) => {
-      const prop = readProperties().find((p) => p.id === input.property_id);
-      const reports = readReports();
+      if (!REPORT_REASONS.includes(input.reason)) throw new Error("Choose a valid report reason.");
+      const property = readState().properties.find(
+        (p) => p.id === input.property_id && p.verification_status === "Verified",
+      );
+      if (!property) throw new Error("Listing not found.");
       const newReport: StoredReport = {
         id: crypto.randomUUID(),
-        property_id: input.property_id,
-        property_title: prop?.title ?? "Listed Property",
+        property_id: property.id,
+        property_title: property.title,
         reason: input.reason,
         details: input.details,
         status: "Open",
         created_at: new Date().toISOString(),
       };
-      writeReports([newReport, ...reports]);
+      updateState((state) => ({ ...state, reports: [newReport, ...state.reports] }));
       return { ok: true };
     },
     onSettled: invalidate,
@@ -334,10 +459,14 @@ export function useResolveReport() {
   const invalidate = useInvalidate();
   return useMutation({
     mutationFn: async (id: string) => {
-      const reports = readReports().map((r) =>
-        r.id === id ? { ...r, status: "Resolved" as const } : r,
-      );
-      writeReports(reports);
+      const state = readState();
+      if (!state.reports.some((report) => report.id === id)) throw new Error("Report not found.");
+      updateState((current) => ({
+        ...current,
+        reports: current.reports.map((report) =>
+          report.id === id ? { ...report, status: "Resolved" as const } : report,
+        ),
+      }));
       return { ok: true };
     },
     onSettled: invalidate,
@@ -357,24 +486,41 @@ export function useUnlockProperty() {
     mutationFn: async (input: {
       propertyId: string;
       tenantName: string;
-      idType: (typeof import("./dcng").TENANT_ID_TYPES)[number];
+      idType: (typeof TENANT_ID_TYPES)[number];
       idNumber: string;
       idFile: File | null;
     }): Promise<{ reference: string; contact: OwnerContact }> => {
-      await new Promise((r) => setTimeout(r, 700));
-      const items = readProperties();
-      const target = items.find((p) => p.id === input.propertyId);
-      if (!target || target.verification_status !== "Verified" || target.availability_status !== "Available") {
+      await new Promise((resolve) => setTimeout(resolve, 700));
+      const target = readState().properties.find((p) => p.id === input.propertyId);
+      if (
+        !target ||
+        target.verification_status !== "Verified" ||
+        target.availability_status !== "Available"
+      ) {
         throw new PropertyUnavailableError();
       }
-      const updated = items.map((p) =>
-        p.id === input.propertyId ? { ...p, unlock_count: p.unlock_count + 1 } : p,
-      );
-      writeProperties(updated);
-      return {
-        reference: `DCNG-${Math.random().toString(36).slice(2, 10).toUpperCase()}`,
-        contact: { name: target.landlord_name, phone: target.landlord_phone },
-      };
+      const reference = `DCNG-${Math.random().toString(36).slice(2, 10).toUpperCase()}`;
+      const unlockedAt = new Date().toISOString();
+      updateState((state) => ({
+        ...state,
+        properties: state.properties.map((p) =>
+          p.id === input.propertyId ? { ...p, unlock_count: p.unlock_count + 1 } : p,
+        ),
+        unlock_transactions: [
+          {
+            id: crypto.randomUUID(),
+            property_id: input.propertyId,
+            tenant_name: input.tenantName,
+            tenant_id_type: input.idType,
+            amount_ngn: TENANT_UNLOCK_FEE_NGN,
+            payment_status: "Paid",
+            payment_reference: reference,
+            unlocked_at: unlockedAt,
+          },
+          ...state.unlock_transactions,
+        ],
+      }));
+      return { reference, contact: { name: target.landlord_name, phone: target.landlord_phone } };
     },
     onSettled: invalidate,
   });
@@ -382,16 +528,23 @@ export function useUnlockProperty() {
 
 export async function uploadVerificationDoc(
   file: File,
-  kind: "ownership" | "tenant-ids",
+  _kind: "ownership" | "tenant-ids",
 ): Promise<string> {
-  return `${kind}/${crypto.randomUUID()}.${file.name.split(".").pop() || "pdf"}`;
+  return readFileAsDataUrl(file);
 }
 
 export async function uploadPropertyPhoto(file: File): Promise<string> {
-  return new Promise((resolve) => {
+  return readFileAsDataUrl(file);
+}
+
+function readFileAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
     const reader = new FileReader();
-    reader.onload = () => resolve(typeof reader.result === "string" ? reader.result : "");
-    reader.onerror = () => resolve("");
+    reader.onload = () => {
+      if (typeof reader.result === "string") resolve(reader.result);
+      else reject(new Error("The selected file could not be read."));
+    };
+    reader.onerror = () => reject(reader.error ?? new Error("The selected file could not be read."));
     reader.readAsDataURL(file);
   });
 }

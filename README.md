@@ -64,13 +64,16 @@ Follow `DC_NG_Design_Spec.pdf` strictly:
 
   `[ Tenant View ]` | `[ Landlord View ]` | `[ Admin View ]`
 
-  All database changes made in one role MUST reflect immediately when switching to another role.
+  All changes made in one role MUST appear immediately when switching to another role.
 
 ---
 
-## 4. DATABASE SCHEMA & PRE-POPULATED CALABAR SEED DATA
+## 4. LOCAL STORAGE DATA MODEL & PRE-POPULATED CALABAR SEED DATA
 
-Create the following persistent entities:
+Keep the following entities in the browser's versioned `localStorage` state. The first visit seeds
+exactly six Calabar listings. No database, backend, login, or environment variables are required;
+state is local to the current browser and does not sync across devices. Clearing this site's storage
+restores the seed data. This is a demo only: do not enter real identity or ownership documents.
 
 1. **`Property`**
 
@@ -244,13 +247,13 @@ Create the following persistent entities:
 
     - `Standard Verification Fee (₦5,000)`
 
-- Submitting saves the property to the database with `verification_status: "Pending"`, `availability_status: "Available"`, and shows a confirmation message that DC NG Admin will review and grant the Verified Badge.
+- Submitting saves the property to browser storage with `verification_status: "Pending"`, `availability_status: "Available"`, and shows a confirmation message that DC NG Admin will review and grant the Verified Badge.
 
 ---
 
 ### VIEW C: ADMIN VIEW (DC NG OPERATIONS)
 
-**1. Top KPI Dashboard (4 Cards — Live Calculated from Database)**
+**1. Top KPI Dashboard (4 Cards — Live Calculated from Browser Storage)**
 
 - **Verified Landlords:** `[Count of Verified] / 200 Calabar Target` (with progress bar)
 

@@ -81,8 +81,8 @@ export function ListPropertyForm() {
     if (problem) return;
     setBusy(true);
     try {
-      const photoPath = photo ? await uploadPropertyPhoto(photo) : undefined;
-      const docPath = doc ? await uploadVerificationDoc(doc, "ownership") : undefined;
+      const photoDataUrl = photo ? await uploadPropertyPhoto(photo) : undefined;
+      const docDataUrl = doc ? await uploadVerificationDoc(doc, "ownership") : undefined;
       const imageUrl = !photo && v.image_url.trim() ? v.image_url.trim() : undefined;
       await create.mutateAsync({
         title: v.title.trim(),
@@ -92,13 +92,13 @@ export function ListPropertyForm() {
         condition: v.condition.trim(),
         security_features: v.security_features.trim(),
         description: v.description.trim(),
-        ...(photoPath ? { photo_path: photoPath } : {}),
+        ...(photoDataUrl ? { photo_data_url: photoDataUrl } : {}),
         ...(imageUrl ? { image_url: imageUrl } : {}),
         landlord_name: v.landlord_name.trim(),
         landlord_phone: v.landlord_phone.replace(/[\s-]/g, ""),
         landlord_nin: v.landlord_nin.trim(),
         ownership_doc_type: pick(OWNERSHIP_DOC_TYPES, v.ownership_doc_type),
-        ...(docPath ? { doc_path: docPath } : {}),
+        ...(docDataUrl ? { doc_data_url: docDataUrl } : {}),
         founding_50_waiver: waiver,
       });
       setSubmittedTitle(v.title.trim());
@@ -173,7 +173,7 @@ export function ListPropertyForm() {
           <div>
             <h3 className="text-title">Proof of Ownership</h3>
             <p className="text-meta text-muted-foreground">
-              Seen by DC NG Admin only — never shown to tenants.
+              Demo only. Do not upload real ownership documents or personal IDs; local data is visible to anyone using this browser.
             </p>
           </div>
           <Field label="Landlord Full Name">

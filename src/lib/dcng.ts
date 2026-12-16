@@ -1,9 +1,39 @@
 // DC NG business rules and pure helpers. Keep this file free of browser/server APIs.
-import type { Tables } from "@/integrations/supabase/types";
 
-export type Property = Tables<"properties">;
-export type Report = Tables<"reports">;
-/** What tenants receive: no landlord name, phone, NIN or document reference. */
+export interface Property {
+  id: string;
+  title: string;
+  area: (typeof AREAS)[number];
+  property_type: (typeof PROPERTY_TYPES)[number];
+  annual_rent_ngn: number;
+  condition: string;
+  security_features: string;
+  description: string;
+  image_url: string;
+  landlord_name: string;
+  landlord_phone: string;
+  landlord_nin: string;
+  ownership_doc_type: (typeof OWNERSHIP_DOC_TYPES)[number];
+  ownership_doc_file: string | null;
+  founding_50_waiver: boolean;
+  verification_status: "Verified" | "Pending" | "Rejected";
+  availability_status: AvailabilityStatus;
+  last_confirmed_at: string;
+  unlock_count: number;
+  created_at: string;
+}
+
+export interface Report {
+  id: string;
+  property_id: string;
+  property_title: string;
+  reason: (typeof REPORT_REASONS)[number];
+  details: string;
+  status: "Open" | "Resolved";
+  created_at: string;
+}
+
+/** Fields shown to tenants. The app stores the full demo data on this device. */
 export type PublicProperty = Omit<
   Property,
   "landlord_name" | "landlord_phone" | "landlord_nin" | "ownership_doc_file" | "founding_50_waiver"

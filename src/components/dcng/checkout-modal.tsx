@@ -96,7 +96,7 @@ export function CheckoutModal({
           </DialogTitle>
           <DialogDescription>
             {step === 1
-              ? "Landlords only hear from identified tenants. Your ID is seen by DC NG only."
+              ? "Demo identity check only. Your ID number and file are not stored or verified."
               : "Demo checkout — no real money is charged."}
           </DialogDescription>
         </DialogHeader>
