@@ -15,6 +15,13 @@
       "when": 1797360937535,
       "tag": "0001_property_photos_read_policy",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797388823284,
+      "tag": "0002_close_direct_database_access",
+      "breakpoints": true
     }
   ]
 }

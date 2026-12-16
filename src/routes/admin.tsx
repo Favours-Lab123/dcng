@@ -16,19 +16,14 @@ import {
   type Report,
 } from "@/lib/dcng";
 import {
-  propertiesQuery,
-  reportsQuery,
+  adminQuery,
   useResolveReport,
   useSetAvailability,
   useSetVerification,
 } from "@/lib/dcng-data";
 
 export const Route = createFileRoute("/admin")({
-  loader: ({ context }) =>
-    Promise.all([
-      context.queryClient.ensureQueryData(propertiesQuery),
-      context.queryClient.ensureQueryData(reportsQuery),
-    ]),
+  loader: ({ context }) => context.queryClient.ensureQueryData(adminQuery),
   head: () => ({
     meta: [
       { title: "Admin Operations | Direct Connection NG" },
@@ -48,8 +43,9 @@ export const Route = createFileRoute("/admin")({
 });
 
 function AdminDashboard() {
-  const { data: properties } = useSuspenseQuery(propertiesQuery);
-  const { data: reports } = useSuspenseQuery(reportsQuery);
+  const {
+    data: { properties, reports },
+  } = useSuspenseQuery(adminQuery);
   const kpis = computeKpis(properties);
   const pending = properties.filter((p) => p.verification_status === "Pending");
   const progress = Math.min(100, (kpis.verifiedLandlords / kpis.verifiedLandlordTarget) * 100);
@@ -228,7 +224,7 @@ function ListingControl({ property: p }: { property: Property }) {
         disabled={setAvailability.isPending}
         onChange={(e) =>
           setAvailability.mutate(
-            { property: p, status: e.target.value as AvailabilityStatus },
+            { id: p.id, status: e.target.value as AvailabilityStatus },
             {
               onSuccess: () => toast.success(`${p.title} set to ${e.target.value}`),
               onError: (err) => toast.error(err.message),
@@ -278,7 +274,7 @@ function ReportItem({ report: r, property }: { report: Report; property: Propert
             onClick={() =>
               property &&
               setAvailability.mutate(
-                { property, status: "Paused" },
+                { id: property.id, status: "Paused" },
                 {
                   onSuccess: () => toast.success(`${property.title} paused`),
                   onError: (err) => toast.error(err.message),

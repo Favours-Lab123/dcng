@@ -31,8 +31,11 @@ use the editor.
 
 ## Project rules (DC NG)
 
-- Business rules and pure helpers live in `src/lib/dcng.ts`; backend reads/writes live in `src/lib/dcng-data.ts`. Why: one tested place for pricing/availability rules, and UI never talks to the backend directly.
-- A tenant unlock is recorded only through the `unlock_property` database function. Why: it re-checks Verified + Available server-side, so a stale screen can never pay for an unavailable house.
-- The three demo roles are routes (`/`, `/landlord`, `/admin`) sharing one properties query; mutations invalidate it. Why: changes in one role show in the others without a refresh.
+- Business rules and pure helpers live in `src/lib/dcng.ts`; server operations live in `src/lib/dcng.functions.ts`; `src/lib/dcng-data.ts` wraps them in queries/mutations. Why: one tested place for pricing/availability rules, and UI never talks to the backend directly.
+- The browser has no table or storage policies at all: every read/write goes through a narrow, zod-validated server function using the admin client. Never add `anon`/`authenticated` policies or grants for "demo" convenience. Why: open policies let anyone rewrite landlord contacts or read NINs straight from the database.
+- Each server function returns the minimum columns for its audience (tenant feed: no landlord name/phone/NIN/document; landlord: name only; admin: everything). Landlord phone is returned only by `unlockProperty` after the unlock is recorded. Why: NDPA rule in the PRD.
+- A tenant unlock is recorded only through the `unlock_property` database function (callable by the server only). Why: it re-checks Verified + Available atomically, so a stale screen can never pay for an unavailable house.
+- Uploads use one-time signed upload slots from `createUploadTarget`, which picks the file name server-side. Why: no open upload policy and nothing can be overwritten.
+- The three demo roles are routes (`/`, `/landlord`, `/admin`) with one query each under the `["properties"]` key; mutations invalidate that prefix. Why: changes in one role show in the others without a refresh.
 - Design tokens (spec colours, type scale utilities `text-rent`/`text-heading`/`text-title`/`text-meta`, `surface`, `field`) are defined in `src/styles.css`; components use tokens only. Why: the design spec is the single visual source.
-- Private uploads (ownership documents, tenant IDs) go to the `verification-docs` bucket, which has no read policy. Why: verification documents must never be publicly readable.
+- Landlord and Admin server functions are intentionally unauthenticated while v1 is a no-login demo; when login is added, gate them with `requireSupabaseAuth` plus a roles table. Why: the demo role switcher is a stated v1 requirement, and this is the known remaining gap.

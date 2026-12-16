@@ -1,9 +1,9 @@
 import { Link } from "@tanstack/react-router";
 import { Clock, MapPin } from "lucide-react";
-import { agentFeeSavings, availabilityLine, formatNaira, formatRent, type Property } from "@/lib/dcng";
+import { agentFeeSavings, availabilityLine, formatNaira, formatRent, type PublicProperty } from "@/lib/dcng";
 import { AvailabilityPill, VerifiedOwnerBadge } from "./badges";
 
-export function PropertyPhoto({ property, eager }: { property: Property; eager?: boolean | undefined }) {
+export function PropertyPhoto({ property, eager }: { property: PublicProperty; eager?: boolean | undefined }) {
   return (
     <div className="relative aspect-[16/10] w-full overflow-hidden bg-muted">
       {property.image_url ? (
@@ -43,7 +43,7 @@ export function TagList({ text }: { text: string }) {
   );
 }
 
-export function PropertyCard({ property, eager }: { property: Property; eager?: boolean | undefined }) {
+export function PropertyCard({ property, eager }: { property: PublicProperty; eager?: boolean | undefined }) {
   return (
     <Link
       to="/property/$id"

@@ -3,7 +3,7 @@ import { ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import type { Property } from "@/lib/dcng";
+import type { LandlordProperty } from "@/lib/dcng";
 import { useSetAvailability } from "@/lib/dcng-data";
 
 /** The 8:00 AM one-tap daily check, styled like a 2-step verification prompt. */
@@ -12,7 +12,7 @@ export function AvailabilityPrompt({
   open,
   onOpenChange,
 }: {
-  properties: Property[];
+  properties: LandlordProperty[];
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
@@ -27,7 +27,7 @@ export function AvailabilityPrompt({
   function answer(response: "YES" | "NO") {
     if (!selected) return;
     setAvailability.mutate(
-      { property: selected, status: response === "YES" ? "Available" : "Taken", prompt: response },
+      { id: selected.id, status: response === "YES" ? "Available" : "Taken", prompt: response },
       {
         onSuccess: () => {
           onOpenChange(false);

@@ -8,11 +8,11 @@ import { AvailabilityPrompt } from "@/components/dcng/availability-prompt";
 import { StatusPill, VerificationBadge } from "@/components/dcng/badges";
 import { BrandHeader } from "@/components/dcng/brand-header";
 import { ListPropertyForm } from "@/components/dcng/list-property-form";
-import { formatRent, formatWhen, type Property } from "@/lib/dcng";
-import { propertiesQuery, useSetAvailability } from "@/lib/dcng-data";
+import { formatRent, formatWhen, type LandlordProperty } from "@/lib/dcng";
+import { landlordPropertiesQuery, useSetAvailability } from "@/lib/dcng-data";
 
 export const Route = createFileRoute("/landlord")({
-  loader: ({ context }) => context.queryClient.ensureQueryData(propertiesQuery),
+  loader: ({ context }) => context.queryClient.ensureQueryData(landlordPropertiesQuery),
   head: () => ({
     meta: [
       { title: "Landlord Dashboard | Direct Connection NG" },
@@ -32,7 +32,7 @@ export const Route = createFileRoute("/landlord")({
 });
 
 function LandlordDashboard() {
-  const { data: properties } = useSuspenseQuery(propertiesQuery);
+  const { data: properties } = useSuspenseQuery(landlordPropertiesQuery);
   const [promptOpen, setPromptOpen] = useState(false);
   const promptable = properties.filter((p) => p.verification_status !== "Rejected");
   const mine = [...properties].reverse();
@@ -79,7 +79,7 @@ function LandlordDashboard() {
   );
 }
 
-function ListingRow({ property: p }: { property: Property }) {
+function ListingRow({ property: p }: { property: LandlordProperty }) {
   const setAvailability = useSetAvailability();
   const next = p.availability_status === "Available" ? "Taken" : "Available";
   return (
@@ -117,7 +117,7 @@ function ListingRow({ property: p }: { property: Property }) {
         disabled={setAvailability.isPending}
         onClick={() =>
           setAvailability.mutate(
-            { property: p, status: next },
+            { id: p.id, status: next },
             {
               onSuccess: () => toast.success(`${p.title} marked ${next}`),
               onError: (err) => toast.error(err.message),

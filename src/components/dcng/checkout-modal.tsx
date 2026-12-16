@@ -14,9 +14,9 @@ import {
   TENANT_UNLOCK_FEE_NGN,
   formatNaira,
   validateTenantId,
-  type Property,
+  type PublicProperty,
 } from "@/lib/dcng";
-import { PropertyUnavailableError, useUnlockProperty } from "@/lib/dcng-data";
+import { PropertyUnavailableError, useUnlockProperty, type OwnerContact } from "@/lib/dcng-data";
 
 export function CheckoutModal({
   property,
@@ -24,14 +24,14 @@ export function CheckoutModal({
   onOpenChange,
   onUnlocked,
 }: {
-  property: Property;
+  property: PublicProperty;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onUnlocked: () => void;
+  onUnlocked: (contact: OwnerContact) => void;
 }) {
   const [step, setStep] = useState<1 | 2>(1);
   const [name, setName] = useState("");
-  const [idType, setIdType] = useState<string>(TENANT_ID_TYPES[0]);
+  const [idType, setIdType] = useState<(typeof TENANT_ID_TYPES)[number]>(TENANT_ID_TYPES[0]);
   const [idNumber, setIdNumber] = useState("");
   const [idFile, setIdFile] = useState<File | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -65,8 +65,8 @@ export function CheckoutModal({
     unlock.mutate(
       { propertyId: property.id, tenantName: name, idType, idNumber, idFile },
       {
-        onSuccess: (reference) => {
-          onUnlocked();
+        onSuccess: ({ reference, contact }) => {
+          onUnlocked(contact);
           onOpenChange(false);
           setStep(1);
           toast.success("Payment successful — owner contact unlocked", {
@@ -116,7 +116,9 @@ export function CheckoutModal({
             </label>
             <label className="block space-y-1">
               <span className="font-medium">ID Type</span>
-              <select className="field" value={idType} onChange={(e) => setIdType(e.target.value)}>
+              <select className="field" value={idType} onChange={(e) =>
+                  setIdType(TENANT_ID_TYPES.find((t) => t === e.target.value) ?? TENANT_ID_TYPES[0])
+                }>
                 {TENANT_ID_TYPES.map((t) => (
                   <option key={t}>{t}</option>
                 ))}
@@ -139,7 +141,7 @@ export function CheckoutModal({
               </span>
               <input
                 type="file"
-                accept="image/*"
+                accept="image/jpeg,image/png,image/webp"
                 className="field py-2.5"
                 onChange={(e) => setIdFile(e.target.files?.[0] ?? null)}
               />

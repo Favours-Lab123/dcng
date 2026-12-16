@@ -8,7 +8,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { REPORT_REASONS, type Property } from "@/lib/dcng";
+import { REPORT_REASONS, type PublicProperty } from "@/lib/dcng";
 import { useCreateReport } from "@/lib/dcng-data";
 
 export function ReportModal({
@@ -16,18 +16,18 @@ export function ReportModal({
   open,
   onOpenChange,
 }: {
-  property: Property;
+  property: PublicProperty;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
-  const [reason, setReason] = useState<string>(REPORT_REASONS[0]);
+  const [reason, setReason] = useState<(typeof REPORT_REASONS)[number]>(REPORT_REASONS[0]);
   const [details, setDetails] = useState("");
   const create = useCreateReport();
 
   function submit(e: FormEvent) {
     e.preventDefault();
     create.mutate(
-      { property, reason, details: details.trim() },
+      { property_id: property.id, reason, details: details.trim() },
       {
         onSuccess: () => {
           toast.success("Report sent to DC NG Admin");
@@ -49,7 +49,9 @@ export function ReportModal({
         <form onSubmit={submit} className="space-y-3">
           <label className="block space-y-1">
             <span className="font-medium">Reason</span>
-            <select className="field" value={reason} onChange={(e) => setReason(e.target.value)}>
+            <select className="field" value={reason} onChange={(e) =>
+                setReason(REPORT_REASONS.find((r) => r === e.target.value) ?? REPORT_REASONS[0])
+              }>
               {REPORT_REASONS.map((r) => (
                 <option key={r}>{r}</option>
               ))}

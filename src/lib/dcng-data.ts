@@ -1,65 +1,49 @@
-// All reads and writes to the backend go through this module.
+// All reads and writes go through the server functions in dcng.functions.ts.
+// The only direct backend call left in the browser is sending a file to a one-time upload slot.
 import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import type { TablesInsert } from "@/integrations/supabase/types";
-import type { AvailabilityStatus, Property, Report } from "./dcng";
+import type { AvailabilityStatus } from "./dcng";
+import {
+  createProperty,
+  createReport,
+  createUploadTarget,
+  getAdminData,
+  listLandlordProperties,
+  listPublicProperties,
+  resolveReport,
+  setAvailability,
+  setVerification,
+  unlockProperty,
+  type NewPropertyInput,
+} from "./dcng.functions";
 
-export const propertiesQuery = queryOptions({
-  queryKey: ["properties"],
-  queryFn: async (): Promise<Property[]> => {
-    const { data, error } = await supabase
-      .from("properties")
-      .select("*")
-      .order("created_at", { ascending: true });
-    if (error) throw new Error(error.message);
-    return data;
-  },
+/** Tenant feed: Verified listings only, without any landlord contact or ID details. */
+export const publicPropertiesQuery = queryOptions({
+  queryKey: ["properties", "public"],
+  queryFn: () => listPublicProperties(),
 });
 
-export const reportsQuery = queryOptions({
-  queryKey: ["reports"],
-  queryFn: async (): Promise<Report[]> => {
-    const { data, error } = await supabase
-      .from("reports")
-      .select("*")
-      .order("created_at", { ascending: false });
-    if (error) throw new Error(error.message);
-    return data;
-  },
+export const landlordPropertiesQuery = queryOptions({
+  queryKey: ["properties", "landlord"],
+  queryFn: () => listLandlordProperties(),
+});
+
+export const adminQuery = queryOptions({
+  queryKey: ["properties", "admin"],
+  queryFn: () => getAdminData(),
 });
 
 function useInvalidate() {
   const qc = useQueryClient();
-  return () =>
-    Promise.all([
-      qc.invalidateQueries({ queryKey: ["properties"] }),
-      qc.invalidateQueries({ queryKey: ["reports"] }),
-    ]);
+  return () => qc.invalidateQueries({ queryKey: ["properties"] });
 }
 
 /** Change availability. Pass `prompt` when it is the landlord's daily YES/NO answer, so it is logged. */
 export function useSetAvailability() {
   const invalidate = useInvalidate();
   return useMutation({
-    mutationFn: async (input: {
-      property: Pick<Property, "id" | "landlord_name">;
-      status: AvailabilityStatus;
-      prompt?: "YES" | "NO";
-    }) => {
-      const { error } = await supabase
-        .from("properties")
-        .update({ availability_status: input.status, last_confirmed_at: new Date().toISOString() })
-        .eq("id", input.property.id);
-      if (error) throw new Error(error.message);
-      if (input.prompt) {
-        const { error: logError } = await supabase.from("availability_logs").insert({
-          property_id: input.property.id,
-          landlord_name: input.property.landlord_name,
-          response: input.prompt,
-        });
-        if (logError) throw new Error(logError.message);
-      }
-    },
+    mutationFn: (input: { id: string; status: AvailabilityStatus; prompt?: "YES" | "NO" }) =>
+      setAvailability({ data: input }),
     onSettled: invalidate,
   });
 }
@@ -67,33 +51,16 @@ export function useSetAvailability() {
 export function useSetVerification() {
   const invalidate = useInvalidate();
   return useMutation({
-    mutationFn: async (input: { id: string; status: "Verified" | "Rejected" }) => {
-      const { error } = await supabase
-        .from("properties")
-        .update({ verification_status: input.status })
-        .eq("id", input.id);
-      if (error) throw new Error(error.message);
-    },
+    mutationFn: (input: { id: string; status: "Verified" | "Rejected" }) =>
+      setVerification({ data: input }),
     onSettled: invalidate,
   });
 }
 
-export type NewProperty = Omit<
-  TablesInsert<"properties">,
-  "id" | "verification_status" | "availability_status" | "unlock_count" | "created_at" | "last_confirmed_at"
->;
-
 export function useCreateProperty() {
   const invalidate = useInvalidate();
   return useMutation({
-    mutationFn: async (input: NewProperty) => {
-      const { error } = await supabase.from("properties").insert({
-        ...input,
-        verification_status: "Pending",
-        availability_status: "Available",
-      });
-      if (error) throw new Error(error.message);
-    },
+    mutationFn: (input: NewPropertyInput) => createProperty({ data: input }),
     onSettled: invalidate,
   });
 }
@@ -101,20 +68,11 @@ export function useCreateProperty() {
 export function useCreateReport() {
   const invalidate = useInvalidate();
   return useMutation({
-    mutationFn: async (input: {
-      property: Pick<Property, "id" | "title">;
-      reason: string;
+    mutationFn: (input: {
+      property_id: string;
+      reason: (typeof import("./dcng").REPORT_REASONS)[number];
       details: string;
-    }) => {
-      const { error } = await supabase.from("reports").insert({
-        property_id: input.property.id,
-        property_title: input.property.title,
-        reason: input.reason,
-        details: input.details,
-        status: "Open",
-      });
-      if (error) throw new Error(error.message);
-    },
+    }) => createReport({ data: input }),
     onSettled: invalidate,
   });
 }
@@ -122,15 +80,17 @@ export function useCreateReport() {
 export function useResolveReport() {
   const invalidate = useInvalidate();
   return useMutation({
-    mutationFn: async (id: string) => {
-      const { error } = await supabase.from("reports").update({ status: "Resolved" }).eq("id", id);
-      if (error) throw new Error(error.message);
-    },
+    mutationFn: (id: string) => resolveReport({ data: { id } }),
     onSettled: invalidate,
   });
 }
 
 export class PropertyUnavailableError extends Error {}
+
+export interface OwnerContact {
+  name: string;
+  phone: string;
+}
 
 /** Simulated Paystack payment. The backend refuses unless the house is Verified and Available. */
 export function useUnlockProperty() {
@@ -139,55 +99,66 @@ export function useUnlockProperty() {
     mutationFn: async (input: {
       propertyId: string;
       tenantName: string;
-      idType: string;
+      idType: (typeof import("./dcng").TENANT_ID_TYPES)[number];
       idNumber: string;
       idFile: File | null;
-    }): Promise<string> => {
+    }): Promise<{ reference: string; contact: OwnerContact }> => {
       // Stand-in for the payment provider round trip.
       await new Promise((r) => setTimeout(r, 900));
-      let idFilePath: string | null = null;
-      if (input.idFile) idFilePath = await uploadVerificationDoc(input.idFile, "tenant-ids");
-      const { data, error } = await supabase.rpc("unlock_property", {
-        p_property_id: input.propertyId,
-        p_tenant_name: input.tenantName,
-        p_tenant_id_type: input.idType,
-        p_tenant_id_number: input.idNumber,
-        ...(idFilePath ? { p_tenant_id_file: idFilePath } : {}),
+      const idFilePath = input.idFile
+        ? await uploadVerificationDoc(input.idFile, "tenant-ids")
+        : undefined;
+      const result = await unlockProperty({
+        data: {
+          property_id: input.propertyId,
+          tenant_name: input.tenantName,
+          id_type: input.idType,
+          id_number: input.idNumber,
+          ...(idFilePath ? { id_file_path: idFilePath } : {}),
+        },
       });
-      if (error) {
-        if (error.message.includes("PROPERTY_UNAVAILABLE")) throw new PropertyUnavailableError();
-        throw new Error(error.message);
-      }
-      return data;
+      if (!result.ok) throw new PropertyUnavailableError();
+      return {
+        reference: result.reference,
+        contact: { name: result.landlord_name, phone: result.landlord_phone },
+      };
     },
     onSettled: invalidate,
   });
 }
 
-function safeName(file: File): string {
-  const clean = file.name.replace(/[^A-Za-z0-9._-]/g, "_").slice(-60);
-  return `${crypto.randomUUID()}-${clean}`;
-}
+const DOC_TYPES: Record<string, "pdf" | "jpg" | "png" | "webp"> = {
+  "application/pdf": "pdf",
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp",
+};
 
 /** Private upload (ownership documents, tenant IDs). Returns the stored file reference. */
-export async function uploadVerificationDoc(file: File, folder: string): Promise<string> {
-  const path = `${folder}/${safeName(file)}`;
-  const { error } = await supabase.storage.from("verification-docs").upload(path, file);
-  if (error) throw new Error(`Upload failed: ${error.message}`);
-  return path;
+export async function uploadVerificationDoc(
+  file: File,
+  kind: "ownership" | "tenant-ids",
+): Promise<string> {
+  const extension = DOC_TYPES[file.type];
+  if (!extension) throw new Error("Please upload a PDF, JPG, PNG or WebP file.");
+  if (file.size > 10 * 1024 * 1024) throw new Error("That file is larger than 10MB.");
+  const target = await createUploadTarget({ data: { kind, extension } });
+  const { error } = await supabase.storage
+    .from(target.bucket)
+    .uploadToSignedUrl(target.path, target.token, file, { contentType: file.type });
+  if (error) throw new Error("Upload failed. Please try again.");
+  return target.path;
 }
 
-/** Uploads a property photo (downscaled for mobile data) and returns a URL to display it. */
+/** Uploads a property photo (downscaled for mobile data) and returns its stored reference. */
 export async function uploadPropertyPhoto(file: File): Promise<string> {
   const blob = await downscale(file, 1280);
-  const path = `${crypto.randomUUID()}.jpg`;
-  const bucket = supabase.storage.from("property-photos");
-  const { error } = await bucket.upload(path, blob, { contentType: "image/jpeg" });
-  if (error) throw new Error(`Photo upload failed: ${error.message}`);
-  const tenYears = 60 * 60 * 24 * 365 * 10;
-  const { data, error: urlError } = await bucket.createSignedUrl(path, tenYears);
-  if (urlError) throw new Error(`Photo upload failed: ${urlError.message}`);
-  return data.signedUrl;
+  const target = await createUploadTarget({ data: { kind: "photo" } });
+  const { error } = await supabase.storage
+    .from(target.bucket)
+    .uploadToSignedUrl(target.path, target.token, blob, { contentType: "image/jpeg" });
+  if (error) throw new Error("Photo upload failed. Please try again.");
+  return target.path;
 }
 
 async function downscale(file: File, maxSide: number): Promise<Blob> {
@@ -198,6 +169,10 @@ async function downscale(file: File, maxSide: number): Promise<Blob> {
   canvas.height = Math.round(bitmap.height * scale);
   canvas.getContext("2d")?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
   return new Promise((resolve, reject) =>
-    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("Could not read that image"))), "image/jpeg", 0.78),
+    canvas.toBlob(
+      (b) => (b ? resolve(b) : reject(new Error("Could not read that image"))),
+      "image/jpeg",
+      0.78,
+    ),
   );
 }

@@ -4,11 +4,11 @@ import { useSuspenseQuery } from "@tanstack/react-query";
 import { BrandHeader } from "@/components/dcng/brand-header";
 import { PropertyCard } from "@/components/dcng/property-card";
 import { AREAS, MAX_RENT_OPTIONS, PROPERTY_TYPES, filterFeed } from "@/lib/dcng";
-import { propertiesQuery } from "@/lib/dcng-data";
+import { publicPropertiesQuery } from "@/lib/dcng-data";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/")({
-  loader: ({ context }) => context.queryClient.ensureQueryData(propertiesQuery),
+  loader: ({ context }) => context.queryClient.ensureQueryData(publicPropertiesQuery),
   head: () => ({
     meta: [
       { title: "Direct Connection NG — Verified homes to rent in Calabar, ₦0 agent fees" },
@@ -28,7 +28,7 @@ export const Route = createFileRoute("/")({
 });
 
 function TenantFeed() {
-  const { data: properties } = useSuspenseQuery(propertiesQuery);
+  const { data: properties } = useSuspenseQuery(publicPropertiesQuery);
   const [area, setArea] = useState("All");
   const [propertyType, setPropertyType] = useState("All Types");
   const [maxRent, setMaxRent] = useState<number | null>(null);

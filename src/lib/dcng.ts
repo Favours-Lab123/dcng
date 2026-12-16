@@ -3,6 +3,13 @@ import type { Tables } from "@/integrations/supabase/types";
 
 export type Property = Tables<"properties">;
 export type Report = Tables<"reports">;
+/** What tenants receive: no landlord name, phone, NIN or document reference. */
+export type PublicProperty = Omit<
+  Property,
+  "landlord_name" | "landlord_phone" | "landlord_nin" | "ownership_doc_file" | "founding_50_waiver"
+>;
+/** Landlord dashboard rows: public fields plus the landlord's name. */
+export type LandlordProperty = PublicProperty & Pick<Property, "landlord_name">;
 
 export const AREAS = ["State Housing", "Parliamentary Extension", "CICC", "Marian Road"] as const;
 export const PROPERTY_TYPES = [
@@ -72,7 +79,7 @@ export interface FeedFilters {
   maxRent: number | null;
 }
 
-export function filterFeed(properties: Property[], f: FeedFilters): Property[] {
+export function filterFeed<T extends PublicProperty>(properties: T[], f: FeedFilters): T[] {
   return properties.filter(
     (p) =>
       isVisibleToTenants(p) &&
@@ -82,7 +89,12 @@ export function filterFeed(properties: Property[], f: FeedFilters): Property[] {
   );
 }
 
-export function computeKpis(properties: Property[]) {
+export function computeKpis(
+  properties: Pick<
+    Property,
+    "verification_status" | "availability_status" | "landlord_phone" | "unlock_count"
+  >[],
+) {
   const verified = properties.filter((p) => p.verification_status === "Verified");
   const verifiedLandlords = new Set(verified.map((p) => p.landlord_phone)).size;
   const activeAvailableHomes = verified.filter((p) => p.availability_status === "Available").length;

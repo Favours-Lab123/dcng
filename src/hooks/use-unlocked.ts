@@ -1,25 +1,29 @@
 import { useCallback, useEffect, useState } from "react";
+import type { OwnerContact } from "@/lib/dcng-data";
 
-const KEY = "dcng-unlocked-properties";
+const KEY = "dcng-unlocked-contacts";
 
-/** Properties this tenant session has paid to unlock. Read after hydration to keep SSR stable. */
+/**
+ * Owner contacts this tenant session has paid to unlock, kept on this device.
+ * Read after hydration to keep SSR stable.
+ */
 export function useUnlocked() {
-  const [ids, setIds] = useState<string[]>([]);
+  const [contacts, setContacts] = useState<Record<string, OwnerContact>>({});
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
     try {
       const raw = window.localStorage.getItem(KEY);
-      if (raw) setIds(JSON.parse(raw) as string[]);
+      if (raw) setContacts(JSON.parse(raw) as Record<string, OwnerContact>);
     } catch {
       // ignore unreadable storage
     }
     setReady(true);
   }, []);
 
-  const markUnlocked = useCallback((id: string) => {
-    setIds((prev) => {
-      const next = prev.includes(id) ? prev : [...prev, id];
+  const markUnlocked = useCallback((id: string, contact: OwnerContact) => {
+    setContacts((prev) => {
+      const next = { ...prev, [id]: contact };
       try {
         window.localStorage.setItem(KEY, JSON.stringify(next));
       } catch {
@@ -29,5 +33,5 @@ export function useUnlocked() {
     });
   }, []);
 
-  return { ready, isUnlocked: (id: string) => ids.includes(id), markUnlocked };
+  return { ready, contactFor: (id: string) => contacts[id], markUnlocked };
 }

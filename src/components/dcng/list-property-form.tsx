@@ -24,6 +24,10 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
   );
 }
 
+function pick<T extends string>(options: readonly [T, ...T[]], value: string): T {
+  return options.find((o) => o === value) ?? options[0];
+}
+
 const empty = {
   title: "",
   area: AREAS[0] as string,
@@ -77,22 +81,24 @@ export function ListPropertyForm() {
     if (problem) return;
     setBusy(true);
     try {
-      const image_url = photo ? await uploadPropertyPhoto(photo) : v.image_url.trim();
-      const ownership_doc_file = doc ? await uploadVerificationDoc(doc, "ownership") : null;
+      const photoPath = photo ? await uploadPropertyPhoto(photo) : undefined;
+      const docPath = doc ? await uploadVerificationDoc(doc, "ownership") : undefined;
+      const imageUrl = !photo && v.image_url.trim() ? v.image_url.trim() : undefined;
       await create.mutateAsync({
         title: v.title.trim(),
-        area: v.area,
-        property_type: v.property_type,
+        area: pick(AREAS, v.area),
+        property_type: pick(PROPERTY_TYPES, v.property_type),
         annual_rent_ngn: Number(v.rent.replace(/[,\s₦]/g, "")),
         condition: v.condition.trim(),
         security_features: v.security_features.trim(),
         description: v.description.trim(),
-        image_url,
+        ...(photoPath ? { photo_path: photoPath } : {}),
+        ...(imageUrl ? { image_url: imageUrl } : {}),
         landlord_name: v.landlord_name.trim(),
         landlord_phone: v.landlord_phone.replace(/[\s-]/g, ""),
         landlord_nin: v.landlord_nin.trim(),
-        ownership_doc_type: v.ownership_doc_type,
-        ownership_doc_file,
+        ownership_doc_type: pick(OWNERSHIP_DOC_TYPES, v.ownership_doc_type),
+        ...(docPath ? { doc_path: docPath } : {}),
         founding_50_waiver: waiver,
       });
       setSubmittedTitle(v.title.trim());
@@ -187,7 +193,7 @@ export function ListPropertyForm() {
             </select>
           </Field>
           <Field label="Document Upload" hint="Photo or PDF, up to 10MB">
-            <input type="file" accept="image/*,application/pdf" className="field py-2.5" onChange={(e) => setDoc(e.target.files?.[0] ?? null)} />
+            <input type="file" accept="application/pdf,image/jpeg,image/png,image/webp" className="field py-2.5" onChange={(e) => setDoc(e.target.files?.[0] ?? null)} />
           </Field>
         </div>
 

@@ -17,13 +17,12 @@ import {
   isVisibleToTenants,
   telLink,
   whatsappLink,
-  type Property,
 } from "@/lib/dcng";
-import { propertiesQuery } from "@/lib/dcng-data";
+import { publicPropertiesQuery, type OwnerContact } from "@/lib/dcng-data";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/property/$id")({
-  loader: ({ context }) => context.queryClient.ensureQueryData(propertiesQuery),
+  loader: ({ context }) => context.queryClient.ensureQueryData(publicPropertiesQuery),
   head: ({ loaderData, params }) => {
     const p = loaderData?.find((x) => x.id === params.id && isVisibleToTenants(x));
     const title = p
@@ -47,9 +46,9 @@ export const Route = createFileRoute("/property/$id")({
 
 function PropertyDetail() {
   const { id } = Route.useParams();
-  const { data: properties } = useSuspenseQuery(propertiesQuery);
+  const { data: properties } = useSuspenseQuery(publicPropertiesQuery);
   const property = properties.find((p) => p.id === id && isVisibleToTenants(p));
-  const { ready, isUnlocked, markUnlocked } = useUnlocked();
+  const { ready, contactFor, markUnlocked } = useUnlocked();
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
 
@@ -67,7 +66,8 @@ function PropertyDetail() {
     );
   }
 
-  const unlocked = ready && isUnlocked(property.id);
+  const contact = ready ? contactFor(property.id) : undefined;
+  const unlocked = contact !== undefined;
   const payable = canPayToUnlock(property);
   const status = property.availability_status;
 
@@ -151,8 +151,8 @@ function PropertyDetail() {
       </div>
 
       <div className="fixed inset-x-0 bottom-0 z-30 mx-auto w-full max-w-[500px] border-t border-border bg-card p-3 sm:border-x">
-        {unlocked ? (
-          <UnlockedCard property={property} />
+        {contact ? (
+          <UnlockedCard title={property.title} contact={contact} />
         ) : payable ? (
           <div className="flex items-center gap-3">
             <p className="text-meta min-w-0 flex-1 text-muted-foreground">
@@ -185,7 +185,7 @@ function PropertyDetail() {
           property={property}
           open={checkoutOpen}
           onOpenChange={setCheckoutOpen}
-          onUnlocked={() => markUnlocked(property.id)}
+          onUnlocked={(c) => markUnlocked(property.id, c)}
         />
       )}
       <ReportModal property={property} open={reportOpen} onOpenChange={setReportOpen} />
@@ -193,24 +193,24 @@ function PropertyDetail() {
   );
 }
 
-function UnlockedCard({ property }: { property: Property }) {
+function UnlockedCard({ title, contact }: { title: string; contact: OwnerContact }) {
   return (
     <div className="rounded-xl border border-success-border bg-success-soft p-3">
       <p className="text-meta font-semibold text-success">✓ Owner Contact Unlocked</p>
       <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
-        <p className="text-title">{property.landlord_name}</p>
+        <p className="text-title">{contact.name}</p>
         <span className="text-meta rounded-full bg-card px-2 py-0.5 text-success">✓ Verified</span>
       </div>
-      <p className="font-semibold tabular-nums">{property.landlord_phone}</p>
+      <p className="font-semibold tabular-nums">{contact.phone}</p>
       <div className="mt-3 grid grid-cols-[auto_1fr] gap-2">
         <Button asChild variant="outline" size="cta">
-          <a href={telLink(property.landlord_phone)}>
+          <a href={telLink(contact.phone)}>
             <Phone /> Call Owner
           </a>
         </Button>
         <Button asChild variant="success" size="cta">
           <a
-            href={whatsappLink(property.landlord_phone, property.title)}
+            href={whatsappLink(contact.phone, title)}
             target="_blank"
             rel="noopener noreferrer"
           >
